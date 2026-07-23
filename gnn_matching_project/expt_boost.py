@@ -1,0 +1,116 @@
+import numpy as np, pandas as pd, json
+from sklearn.cluster import KMeans
+from xgboost import XGBClassifier
+from lightgbm import LGBMClassifier
+from utils import load_tle, propagate_position, eci_to_radec
+from datetime import datetime
+import warnings; warnings.filterwarnings('ignore')
+np.random.seed(42)
+
+all_sats=load_tle('data/active_satellites.tle')
+norad_to_sat={s['norad_id']:s for s in all_sats}
+obs_csv=pd.read_csv('data/observers_stk.csv')
+obs_sats={}
+for _,r in obs_csv.iterrows():
+    s=norad_to_sat.get(r['norad_id'])
+    if s is not None: obs_sats[r['observer_id']]=s
+tgt_csv=pd.read_csv('data/targets_stk.csv'); n_tgts=len(tgt_csv)
+tgt_sats=[norad_to_sat.get(r['norad_id']) for _,r in tgt_csv.iterrows()]
+def orb_feat(sat):
+    try: r=sat['satrec']; return [np.sin(r.inclo),np.cos(r.inclo),np.sin(r.nodeo),np.cos(r.nodeo),np.sin(r.argpo),np.cos(r.argpo)]
+    except: return [0]*6
+X_orb=np.array([orb_feat(s) if s else [0]*6 for s in tgt_sats])
+
+# Load more data: 100 timesteps, 30 observers each
+obs_df=pd.read_csv('data/observations_stk.csv')
+ts_all=sorted(obs_df['timestep'].unique())
+sample_ts=ts_all[:100]
+obs_sample=obs_df[obs_df['timestep'].isin(sample_ts)]
+sample_rows=[]
+for ts in sorted(obs_sample['timestep'].unique()):
+    g=obs_sample[obs_sample['timestep']==ts]
+    oids=sorted(g['observer_id'].unique())
+    if len(oids)>40: oids=np.random.choice(oids,40,replace=False)
+    sample_rows.append(g[g['observer_id'].isin(oids)])
+obs_sample=pd.concat(sample_rows)
+print(f'Sample: {len(obs_sample)} rows')
+
+# Build samples
+samples=[]
+for ts in sorted(obs_sample['timestep'].unique()):
+    g=obs_sample[obs_sample['timestep']==ts]; t=pd.to_datetime(g['time_utc'].iloc[0]).to_pydatetime()
+    t_prev=t-timedelta(seconds=30); t_next=t+timedelta(seconds=30)
+    for oid in sorted(g['observer_id'].unique()):
+        r=g[g['observer_id']==oid]
+        obs_sat=obs_sats.get(oid)
+        if obs_sat is None: continue
+        pos=propagate_position(obs_sat['satrec'],t)
+        pos_prev=propagate_position(obs_sat['satrec'],t_prev)
+        pos_next=propagate_position(obs_sat['satrec'],t_next)
+        if pos is None or pos_prev is None or pos_next is None: continue
+        ora,odec=eci_to_radec(pos); oi=np.arctan2(pos[2],np.sqrt(pos[0]**2+pos[1]**2))
+        ora_p,odec_p=eci_to_radec(pos_prev); ora_n,odec_n=eci_to_radec(pos_next)
+        from sgp4.api import jday; jd,fr=jday(t.year,t.month,t.day,t.hour,t.minute,t.second)
+        e,rv,vv=obs_sat['satrec'].sgp4(jd,fr)
+        if e!=0: continue
+        vx,vy,vz=vv; rec=obs_sat['satrec']; obs_a=(398600.4418/(rec.nm/60.0)**2)**(1/3)/10000
+        th=t.hour+t.minute/60
+        feat=[ora/360,(odec+90)/180,np.sin(np.radians(ora)),np.cos(np.radians(ora)),
+              np.sin(np.radians(odec)),np.cos(np.radians(odec)),np.sin(oi),np.cos(oi),
+              vx/10,vy/10,vz/10,obs_a,rec.ecco,np.sin(rec.inclo),np.cos(rec.inclo),
+              np.sin(rec.nodeo),np.cos(rec.nodeo),
+              (ora-ora_p)/360,(odec-odec_p)/180,ora_n/360,odec_n/180,
+              np.sin(2*np.pi*th/24),np.cos(2*np.pi*th/24)]
+        samples.append((ts,oid,feat,set(int(x) for x in r['target_id'].unique())))
+
+print(f'Built {len(samples)} samples, {len(samples[0][2])} features')
+
+train_ts=set(sample_ts[:int(len(sample_ts)*.7)])
+test_ts=set(sample_ts[int(len(sample_ts)*.7):])
+
+results=[]
+for n_bkts in [200, 300, 400]:
+    buckets=KMeans(n_clusters=n_bkts,random_state=42,n_init=10).fit_predict(X_orb)
+    sizes=np.bincount(buckets)
+
+    X_tr,y_tr,X_te,y_te,y_te_ref=[],[],[],[],[]
+    for ts,oid,feat,ref in samples:
+        vb=set(buckets[tid] for tid in ref if tid<n_tgts); lb=np.zeros(n_bkts,dtype=np.float32)
+        for b in vb: lb[b]=1
+        if ts in train_ts: X_tr.append(feat); y_tr.append(lb)
+        else: X_te.append(feat); y_te.append(lb); y_te_ref.append(ref)
+    X_tr=np.array(X_tr); y_tr=np.array(y_tr); X_te=np.array(X_te); y_te=np.array(y_te)
+    print(f'\nBkts={n_bkts}: Train={len(X_tr)}, Test={len(X_te)}')
+
+    for model_name, ModelClass, kw in [
+        ('XGBoost', XGBClassifier, {'n_estimators':120,'max_depth':7,'verbosity':0,'n_jobs':-1,'random_state':42}),
+        ('LightGBM', LGBMClassifier, {'n_estimators':120,'max_depth':7,'verbose':-1,'n_jobs':-1,'random_state':42}),
+    ]:
+        y_prob=np.zeros((len(y_te),n_bkts))
+        for b in range(n_bkts):
+            if y_tr[:,b].sum()==0: continue
+            r=(len(y_tr)-y_tr[:,b].sum())/max(y_tr[:,b].sum(),1)
+            m=ModelClass(**{**kw,'scale_pos_weight':min(r,25)})
+            m.fit(X_tr,y_tr[:,b]); y_prob[:,b]=m.predict_proba(X_te)[:,1]
+
+        # Ensemble: average with complement model's probability
+        best_row=[]
+        for K in [3,5,8,10,15,20,25]:
+            n_hit,total,n_sgp4=0,0,0
+            for i in range(len(y_te)):
+                tk=set(np.argsort(y_prob[i])[-K:]); tr=set(np.where(y_te[i]==1)[0])
+                if len(tr)>0: n_hit+=1 if len(tr&tk)>0 else 0; total+=1
+                n_sgp4+=sum(sizes[b] for b in tk)
+            cr=n_hit/max(total,1); ss=(n_tgts*total-n_sgp4)/(n_tgts*total)
+            avg_t=n_tgts*(1-ss)/K
+            best_row.append((model_name,K,cr,ss,avg_t))
+            if K in [3,5,8,10]:
+                print(f'  {model_name:<10} K={K:<3}: Recall={cr:.3f}, Saved={ss*100:.0f}%, AvgTgts={avg_t:.0f}')
+        results.extend(best_row)
+
+# Print top results
+print(f'\n=== TOP RESULTS ===')
+results.sort(key=lambda r: r[2]*r[3], reverse=True)
+for m_name,K,cr,ss,at in results[:10]:
+    print(f'{m_name:<10} K={K:<3}: Recall={cr:.3f}, Saved={ss*100:.0f}%, Tgts={at:.0f}')
+json.dump([{'model':n,'K':k,'recall':cr,'saved':ss,'targets':at} for n,k,cr,ss,at in results],open('data/stk_results.json','w'))

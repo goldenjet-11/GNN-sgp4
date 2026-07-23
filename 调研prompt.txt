@@ -1,0 +1,45 @@
+请在以下方向上进行系统的文献检索和调研：
+
+一、核心问题
+
+利用星敏感器观测数据，通过图神经网络（GNN）对空间目标进行粗筛，缩小SGP4轨道传播的搜索范围。
+
+具体场景：多颗卫星搭载的星敏感器对约一万颗空间目标（LEO卫星）进行持续观测。传统流程是每次观测都用SGP4把全库一万颗目标都传播一遍再比对，计算量大。我们的方案是用GNN先做粗筛——预测哪些轨道族的目标可能可见——只对粗筛结果（几百颗）做SGP4精确传播和角度比对匹配。GNN在这里的角色是缩小筛选范围，不直接做最终身份匹配。
+
+二、检索关键词组合
+
+1. GNN + 缩小筛选范围/粗筛/预筛 + 卫星/空间目标 + 轨道传播
+2. graph neural network + pre-screening/coarse filtering + satellite + orbit propagation + visibility
+3. GNN + orbital family/group prediction + satellite visibility + SGP4 reduction
+4. graph neural + search space reduction + space target + catalog
+5. 图神经网络 + 轨道族预测 + 卫星可见性 + 降低计算量
+6. GNN + SGP4 workload reduction + space situational awareness
+
+三、已找到的相关工作（需要确认是否有遗漏）
+
+1. I2-GCN（MDPI Applied Sciences 2025）：地面光学站GCN卫星跟踪，非星敏数据
+2. GCN空间目标交会筛选（IEEE NTCI 2024）：碰撞预警链路预测，非身份匹配
+3. GNSS可见性预测Graph Transformer（NAVIGATION 2024）：GNSS卫星，场景不同
+4. 星图匹配+GNN（JOSA A 2023）：星图拼接匹配，非编目身份识别
+5. CA-MGNN多源轨迹关联（Applied Ocean Research 2025）：舰船轨迹，非空间目标
+6. GHOST-R（IEEE JSTARS 2025）：卫星视频车辆跟踪，有开源代码
+7. 多源卫星数据舰船融合跟踪（上海航天 2026）：舰船目标
+8. HDLGNN端到端航迹关联（Aerospace Systems 2026）：UAV领域
+9. 空间目标雷达识别+GNN（2024中国航天大会）：雷达信号，非星敏
+
+四、需要补充检索的方向
+
+1. 是否有用GNN/机器学习做空间目标预筛/粗筛的工作？即用模型缩小SGP4需要传播的目标范围？
+2. 是否有用GNN预测卫星可见性（visibility prediction）来降低轨道传播计算量的工作？
+3. 是否有将卫星按轨道面分组（orbital family grouping），然后用GNN预测组可见性的工作？
+4. 是否有工作比较过"全库SGP4"vs"GNN预筛+SGP4"的计算量差异？
+5. 工业界（SpaceX、NASA、ESA、NORAD）是否有用ML方法加速空间目标编目流程的实际部署？
+6. 是否有开放源代码的GNN+卫星可见性预测或预筛项目？
+
+五、重点关注的数据库
+
+IEEE Xplore, Elsevier, MDPI, Springer, arXiv, 中国知网, IAC会议论文, AMOS会议论文, ESA SDC会议论文
+
+六、请提供
+
+每篇论文的：标题、作者单位、发表会议/期刊、年份、与"星敏观测GNN身份匹配"的相关性和差异点。

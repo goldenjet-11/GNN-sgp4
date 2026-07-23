@@ -1,0 +1,94 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[UTF8]{ctex}
+\usepackage{geometry}\geometry{margin=2.5cm}
+\usepackage{booktabs,enumitem,hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\setlength{\parskip}{6pt}
+\setlength{\parindent}{2em}
+\title{\textbf{星敏观测空间目标GNN匹配——国内外相关研究调研}}
+\author{复旦大学\ 智能信息处理实验室}
+\date{\today}
+\begin{document}
+\maketitle
+
+\section{调研范围}
+
+以"图神经网络/图卷积网络 + 空间目标/卫星 + 数据关联/航迹关联/身份匹配/身份识别 + 星敏感器/星图匹配/轨道确定"为核心关键词组合，覆盖 IEEE、Elsevier、MDPI、Springer、中国知网、arXiv 等主要学术数据库，检索 2023-2025 年发表的论文。
+
+\section{总体结论}
+
+\textbf{未检索到与本项目完全对应的工作}——即"利用星敏感器观测数据，通过图神经网络进行空间目标身份匹配"这一具体技术路线。相关方向（GNN+航迹关联、GNN+卫星可视性、GNN+空间目标探测）有较多成果，验证了 GNN 在空间领域的通用可行性，但在本项目的具体应用场景上属于新的交叉点。
+
+\section{最接近的研究工作}
+
+\subsection{I\textsuperscript{2}-GCN：基于图卷积网络的在轨卫星跟踪（MDPI Applied Sciences, 2025年6月）}
+
+\textbf{作者}：Shuai Wang, Ruoke Wu, Yizhi Jiang 等（长春理工大学）
+
+\textbf{内容}：提出帧内-帧间双图卷积网络（I\textsuperscript{2}-GCN），将地面光学站拍摄的卫星跟踪图像通过超像素分割转化为图结构数据，利用 GCN 进行目标检测和跟踪。在长春天文台真实卫星图像数据集上验证。
+
+\textbf{与本项目的区别}：地面光学站跟踪（非星敏观测）、检测跟踪（非编目库身份匹配）、单目标（非多目标并发）。
+
+\subsection{GCN 空间目标编目交会筛选（IEEE NTCI 2024, 2024年10月）}
+
+\textbf{作者}：大连理工大学 + 西安卫星测控中心
+
+\textbf{内容}：将空间目标（RSO）之间的碰撞风险评估建模为图上的链接预测问题，利用 GCN 捕获目标间的空间拓扑依赖，F1 达到 0.885。
+
+\textbf{与本项目的区别}：碰撞预警场景（非身份匹配）、输入为编目轨道数据（非星敏观测）。
+
+\subsection{GNSS 卫星可视性预测（NAVIGATION: Journal of the Institute of Navigation, 2024年）}
+
+\textbf{内容}：Graph Transformer Neural Network (GTNN) 用于预测城市峡谷中 GNSS 卫星的可视性。将卫星-天空关系建模为图，利用多头注意力提取环境表示，准确率超过 96\%。
+
+\textbf{与本项目的区别}：GNSS 导航卫星（非空间目标编目）、可视性预测（非身份匹配）。
+
+\subsection{星图匹配 + GNN 空间目标搜索（JOSA A, 2023年）}
+
+\textbf{作者}：Tingting Xu, Xiubin Yang 等
+
+\textbf{内容}：利用 GNN 对旋转光学成像获取的星图进行匹配拼接，在宽视场拼接图中搜索空间目标。匹配精度显著优于传统算法。
+
+\textbf{与本项目的区别}：星图拼接匹配（非观测-编目关联）、目标探测（非身份识别）。
+
+\subsection{GNN 多源航迹关联系列（2024-2025年）}
+
+\begin{enumerate}[label=(\arabic*)]
+    \item 多源卫星数据舰船目标融合跟踪（上海航天, 2026年）\\
+    上海交大 + 上海航天电子技术研究所。GNN 融合微波雷达/电子侦察/SAR 多源卫星数据做舰船航迹数据关联。
+    \item CA-MGNN 多源轨迹关联（Applied Ocean Research, 2025年）\\
+    多图 GNN + 交叉注意力，做 AIS/雷达舰船轨迹关联，准确率 92.6\%。
+    \item 端到端航迹关联 HDLGNN（Aerospace Systems, 2026年）\\
+    CNN-LSTM + 异质双层 GNN，跨平台航迹相似度和平台内关系联合建模。
+\end{enumerate}
+
+上述三篇与本项目的共同点在于均使用 GNN 做航迹/目标的关联匹配，但处理对象分别为舰船和 UAV，数据源为 AIS/雷达/电子侦察，而非星敏感器光学观测。
+
+\subsection{GHOST-R：时空高阶关系 GNN 卫星视频车辆跟踪（IEEE JSTARS, 2025年）}
+
+可学习的图关联替代手工匹配，端到端跟踪。有开源代码（\texttt{github.com/zsspo/GHOST-R}）。与本项目的区别在于跟踪对象是地面车辆、数据源是卫星视频而非星敏观测。
+
+\subsection{空间目标雷达识别 + GNN（2024年中国航天大会）}
+
+利用 GNN 对空间目标雷达特征进行分类识别。与本项目的区别在于输入为雷达信号特征、任务是分类而非身份匹配。
+
+\section{已有工作的共同局限}
+
+\begin{enumerate}[label=(\arabic*)]
+    \item \textbf{处理对象方面}：已有 GNN 航迹关联工作集中在舰船和 UAV 领域，尚未延伸至空间目标。星敏观测数据的稀疏性、异步性和高噪声特征与 AIS/雷达数据有本质差异。
+    \item \textbf{任务类型方面}：已有空间+GNN 工作多集中于目标检测、碰撞预警和可视性预测，缺少将 GNN 直接用于目标身份匹配（即"这个观测属于编目库中哪个已知目标"）的研究。
+    \item \textbf{验证条件方面}：最接近的 I\textsuperscript{2}-GCN 使用地面站跟踪数据验证，空间几何关系和噪声特征与星敏观测不同，方法难以直接迁移。
+    \item \textbf{技术深度方面}：多数工作在中小规模（数百目标）上验证，未涉及本项目关注的数千至万级别空间目标的大规模匹配场景。
+\end{enumerate}
+
+\section{对本项目的启示}
+
+\begin{enumerate}[label=(\arabic*)]
+    \item GNN 在航迹/目标关联任务中的可行性已在舰船和 UAV 领域得到验证，证明将关联问题建模为图上的学习和推理是有效的技术路线。
+    \item I\textsuperscript{2}-GCN 的帧内-帧间双图结构设计对星敏观测的时空图建模有参考价值——观测间的时序依赖可与空间关系联合建模。
+    \item GHOST-R 的开源代码提供了可参考的实现框架，其可学习图关联和端到端训练的设计值得借鉴。
+    \item 目前在该交叉方向上没有已发表的直接竞争工作，项目具有良好的原创性。
+    \item 最可能被甲方提及的"类似工作"：I\textsuperscript{2}-GCN（最近、空间目标+ GCN）、GHOST-R（有代码、可复现）、船舰航迹关联系列（方法思路接近）。建议在会议中认可这些工作的参考价值，同时指出其在应用场景、数据特征和任务目标上的根本差异。
+\end{enumerate}
+
+\end{document}

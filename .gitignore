@@ -1,0 +1,15 @@
+# Large data files (split into chunks for GitHub)
+gnn_matching_project/data/observations_stk.csv
+gnn_matching_project/data/observations_dense.csv
+
+# Python
+__pycache__/
+*.py[cod]
+*.so
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,295 @@
+\documentclass[aspectratio=169]{beamer}
+\usepackage[UTF8]{ctex}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage{booktabs}
+\usepackage{colortbl}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+
+% ── Theme ──
+\usetheme{Madrid}
+\usecolortheme{default}
+
+% ── Colors ──
+\definecolor{primary}{RGB}{0,82,148}
+\definecolor{accent}{RGB}{194,60,43}
+\definecolor{lightgreen}{RGB}{0,130,80}
+
+\setbeamercolor{structure}{fg=primary}
+\setbeamercolor{title}{fg=white,bg=primary}
+\setbeamercolor{frametitle}{fg=white,bg=primary}
+\setbeamercolor{section in head/foot}{bg=primary,fg=white}
+\setbeamercolor{palette primary}{bg=primary,fg=white}
+\setbeamercolor{palette secondary}{bg=primary!85,fg=white}
+\setbeamercolor{item}{fg=primary}
+\setbeamercolor{block title}{bg=primary,fg=white}
+\setbeamercolor{block body}{bg=primary!8,fg=black}
+\setbeamercolor{alerted text}{fg=accent}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{
+  \leavevmode\hbox{%
+  \begin{beamercolorbox}[wd=.35\paperwidth,ht=2.5ex,dp=1.125ex,leftskip=.3cm]{section in head/foot}%
+    \usebeamerfont{author in head/foot}\insertshortauthor
+  \end{beamercolorbox}%
+  \begin{beamercolorbox}[wd=.5\paperwidth,ht=2.5ex,dp=1.125ex,center]{subsection in head/foot}%
+    \usebeamerfont{title in head/foot}\insertshorttitle
+  \end{beamercolorbox}%
+  \begin{beamercolorbox}[wd=.15\paperwidth,ht=2.5ex,dp=1.125ex,rightskip=.3cm]{section in head/foot}%
+    \insertframenumber{} / \inserttotalframenumber
+  \end{beamercolorbox}}%
+}
+
+% ── Title ──
+\title[GNN空间目标数据关联]{基于图神经网络的海量空间目标数据关联方法研究}
+\author[复旦大学 智能信息处理实验室]{复旦大学 \quad 智能信息处理实验室}
+\date{2026年6月}
+
+\begin{document}
+
+% ============================================================================
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% ============================================================================
+\section{项目背景与问题}
+% ============================================================================
+
+\begin{frame}{空间目标识别的挑战}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{block}{背景}
+      \begin{itemize}
+        \item 低轨星座爆发式增长（Starlink等已超万颗），空间目标数量急剧增加
+        \item 每颗卫星都搭载星敏感器——天然构成\textbf{分布式空间感知网络}
+        \item 利用已有星敏数据进行空间目标识别，是低成本实现全域SSA的重要途径
+      \end{itemize}
+    \end{block}
+
+    \column{0.5\textwidth}
+    \begin{block}{传统方法的局限}
+      \begin{itemize}
+        \item 匈牙利算法：$O(N^3)$，规模一大就跑不动
+        \item JPDA滤波器：依赖手工特征，适应性差
+        \item 最近邻匹配：只看单点距离，忽略目标间的拓扑关联
+      \end{itemize}
+    \end{block}
+  \end{columns}
+
+  \vspace{0.2cm}
+  \begin{center}
+    \alert{空间目标之间不是孤立的——星座编队、相对运动构成天然的图结构}\\[0.1cm]
+    \textbf{核心思路：将匹配问题建模为图上的节点分类问题，用GNN捕获拓扑关联}
+  \end{center}
+\end{frame}
+
+% ============================================================================
+\section{研究目标与总体思路}
+% ============================================================================
+
+\begin{frame}{研究目标与总体技术路线}
+  \begin{block}{项目目标}
+    提出基于图神经网络（GNN）的空间目标数据关联方法，突破轨道预筛与图结构匹配两项关键技术。
+  \end{block}
+
+  \vspace{0.15cm}
+  \begin{center}
+    \begin{tikzpicture}[node distance=1.3cm,
+      block/.style={rectangle, draw=primary, fill=primary!8, text width=3.5cm,
+        text centered, rounded corners, minimum height=1cm, font=\small},
+      arrow/.style={->, >=stealth, line width=1.5pt, primary}]
+
+      \node[block] (step1) {\textbf{第一步：轨道预筛}\\[0.1cm]
+        SGP4外推 + 马氏距离\\[0.1cm]
+        缩小搜索范围};
+
+      \node[block, right=of step1] (step2) {\textbf{第二步：图构建}\\[0.1cm]
+        观测-候选异构图\\[0.1cm]
+        边权重融合轨道偏差};
+
+      \node[block, right=of step2] (step3) {\textbf{第三步：GNN匹配}\\[0.1cm]
+        消息传递聚合拓扑\\[0.1cm]
+        Softmax输出匹配结果};
+
+      \draw[arrow] (step1) -- (step2);
+      \draw[arrow] (step2) -- (step3);
+    \end{tikzpicture}\\[0.1cm]
+    {\small 核心思想：\textbf{轨道力学做粗筛，图神经网络做精排}}
+  \end{center}
+\end{frame}
+
+% ============================================================================
+\section{研究方法与技术途径}
+% ============================================================================
+
+\begin{frame}{第一步：轨道预筛——用物理知识缩小搜索范围}
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+    \begin{block}{SGP4轨道预报 + 马氏距离筛选}
+      \begin{itemize}
+        \item 对编目库中每颗卫星，用SGP4预报在观测时刻的位置
+        \item 计算观测位置与各预报位置的马氏距离
+        \item 保留距离最近的约50个作为候选
+      \end{itemize}
+    \end{block}
+
+    \column{0.45\textwidth}
+    \begin{block}{这一步的目的}
+      \begin{itemize}
+        \item GNN只需在候选集上推理，大幅降低计算量
+        \item 用轨道力学知识排除不可能的匹配
+        \item top-50包含真实目标的概率接近100\%
+      \end{itemize}
+    \end{block}
+  \end{columns}
+
+  \vspace{0.1cm}
+  \begin{center}
+    \begin{tikzpicture}[node distance=2cm,
+      box/.style={draw=primary, fill=primary!8, minimum width=2cm, minimum height=0.7cm, rounded corners, font=\footnotesize}]
+
+      \node[box] (n3000) {3000个目标};
+      \node[box, right=of n3000, fill=accent!8, draw=accent] (sgp4) {SGP4预报};
+      \node[box, right=of sgp4] (mah) {马氏距离};
+      \node[box, right=of mah, fill=lightgreen!8, draw=lightgreen] (n50) {$\approx$50候选};
+
+      \draw[->] (n3000) -- (sgp4);
+      \draw[->] (sgp4) -- (mah);
+      \draw[->] (mah) -- (n50);
+    \end{tikzpicture}
+  \end{center}
+\end{frame}
+
+\begin{frame}{第二步：构建观测-目标图}
+  \begin{columns}[T]
+    \column{0.45\textwidth}
+    \begin{block}{图结构设计}
+      \begin{itemize}
+        \item \textbf{观测节点}：每个星敏观测作为一个节点
+        \item \textbf{目标节点}：候选目标作为另一类节点
+        \item \textbf{关联边}：观测与候选之间建边，候选之间按轨道邻近度建边
+        \item \textbf{边权重}：融合轨道偏差 + 历史关联先验
+      \end{itemize}
+    \end{block}
+
+    \column{0.55\textwidth}
+    \begin{tikzpicture}[scale=0.85,
+      obs/.style={circle, draw=accent, fill=accent!20, minimum size=0.6cm},
+      tgt/.style={circle, draw=primary, fill=primary!10, minimum size=0.5cm}]
+
+      \node[obs] (o) at (0,0) {\footnotesize Obs};
+      \node[tgt] (t1) at (-2,-1.5) {\tiny $T_1$};
+      \node[tgt] (t2) at (-0.7,-1.5) {\tiny $T_2$};
+      \node[tgt] (t3) at (0.7,-1.5) {\tiny $T_3$};
+      \node[tgt] (t4) at (2,-1.5) {\tiny $T_4$};
+
+      \draw[->, accent] (o) -- (t1);
+      \draw[->, accent] (o) -- (t2);
+      \draw[->, accent] (o) -- (t3);
+      \draw[->, accent] (o) -- (t4);
+      \draw[->, primary!40, dashed] (t1) -- (t2);
+      \draw[->, primary!40, dashed] (t2) -- (t3);
+      \draw[->, primary!40, dashed] (t3) -- (t4);
+    \end{tikzpicture}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{第三步：图神经网络匹配}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{block}{图卷积：聚合邻居信息}
+      \begin{itemize}
+        \item 每个节点通过边从邻居节点收集信息
+        \item 加权聚合后经可学习变换，更新自身表示
+        \item 堆叠2--3层，逐步扩大感受野
+      \end{itemize}
+    \end{block}
+
+    \column{0.5\textwidth}
+    \begin{block}{边打分 + 匹配决策}
+      \begin{itemize}
+        \item 拼接观测节点与候选节点的增强表示
+        \item MLP打分网络输出每条边的匹配分数
+        \item Softmax归一化，取最大概率候选为匹配结果
+      \end{itemize}
+    \end{block}
+  \end{columns}
+
+  \vspace{0.2cm}
+  \begin{center}
+    \begin{tikzpicture}[node distance=1.2cm,
+      block/.style={draw=primary, fill=primary!8, minimum width=2cm,
+        minimum height=0.7cm, rounded corners, font=\small}]
+
+      \node[block] (feat) {节点特征};
+      \node[block, right=of feat] (gcn) {图卷积};
+      \node[block, right=of gcn] (score) {边打分};
+      \node[block, right=of score] (soft) {Softmax};
+
+      \draw[->] (feat) -- (gcn);
+      \draw[->] (gcn) -- (score);
+      \draw[->] (score) -- (soft);
+
+      \node[below=of soft, font=\small, yshift=0.3cm] {输出归一化匹配概率，选择最高概率候选};
+    \end{tikzpicture}
+  \end{center}
+\end{frame}
+
+% ============================================================================
+\section{团队研究基础}
+% ============================================================================
+
+\begin{frame}{团队研究基础}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{tcolorbox}[title=谱图神经网络, colback=primary!3, colframe=primary!40,
+      fonttitle=\footnotesize\bfseries, size=small, top=2pt, bottom=2pt]
+      \textbf{\small Spectral GNN with Laguerre Approximation}\\
+      {\footnotesize \textit{Li \& Wang, ICASSP 2024}}\\[0.05cm]
+      {\footnotesize 广义Laguerre多项式逼近谱图卷积，建立统一谱GNN框架。}
+    \end{tcolorbox}
+
+    \vspace{0.1cm}
+    \begin{tcolorbox}[title=图神经网络公平性, colback=primary!3, colframe=primary!40,
+      fonttitle=\footnotesize\bfseries, size=small, top=2pt, bottom=2pt]
+      \textbf{\small Fairness-aware Prompt Tuning for GNNs}\\
+      {\footnotesize \textit{Zhang, Li et al., WWW 2025}}\\[0.05cm]
+      {\footnotesize 面向GNN的公平性感知提示微调方法。}
+    \end{tcolorbox}
+
+    \column{0.5\textwidth}
+    \begin{tcolorbox}[title=GNN优化理论, colback=primary!3, colframe=primary!40,
+      fonttitle=\footnotesize\bfseries, size=small, top=2pt, bottom=2pt]
+      \textbf{\small Beyond Smoothness: Negative Laplacian GNN}\\
+      {\footnotesize \textit{Li, Jia, Wei, Wang, Neural Networks 2024}}\\[0.05cm]
+      {\footnotesize 突破平滑先验，负拉普拉斯正则化，异配图上达到SOTA。}
+    \end{tcolorbox}
+
+    \vspace{0.1cm}
+    \begin{tcolorbox}[title=网络科学理论基础, colback=primary!3, colframe=primary!40,
+      fonttitle=\footnotesize\bfseries, size=small, top=2pt, bottom=2pt]
+      \textbf{\small Network Generation Mechanisms: A Review}\\
+      {\footnotesize \textit{Li, Hou, Wang, WIREs Comp Stat 2024}}\\[0.05cm]
+      {\footnotesize 系统综述随机块模型、可交换网络模型等生成机制。}
+    \end{tcolorbox}
+  \end{columns}
+
+  \vspace{0.05cm}
+  \begin{center}
+    \footnotesize 另有 \textbf{Retrieval-Augmented LM for Protein Encoding}（Zhang et al., ICLR 2025）。
+  \end{center}
+\end{frame}
+
+% ============================================================================
+\begin{frame}[plain]
+  \begin{center}
+    \Huge\color{primary} 谢谢！
+  \end{center}
+\end{frame}
+
+\end{document}

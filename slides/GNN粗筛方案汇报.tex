@@ -1,0 +1,154 @@
+\documentclass[aspectratio=169]{beamer}
+\usepackage[UTF8]{ctex}
+\usepackage{booktabs,graphicx}
+\usetheme{Madrid}
+\usecolortheme{default}
+
+\setbeamercolor{structure}{fg=blue!60!black}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{
+  \leavevmode\hbox{%
+  \begin{beamercolorbox}[wd=.35\paperwidth,ht=2.5ex,dp=1.125ex,leftskip=.3cm]{section in head/foot}%
+    \usebeamerfont{author in head/foot}\insertshortauthor
+  \end{beamercolorbox}%
+  \begin{beamercolorbox}[wd=.5\paperwidth,ht=2.5ex,dp=1.125ex,center]{subsection in head/foot}%
+    \usebeamerfont{title in head/foot}\insertshorttitle
+  \end{beamercolorbox}%
+  \begin{beamercolorbox}[wd=.15\paperwidth,ht=2.5ex,dp=1.125ex,rightskip=.3cm]{section in head/foot}%
+    \insertframenumber{} / \inserttotalframenumber
+  \end{beamercolorbox}}%
+}
+
+\title[GNN粗筛方案]{GNN轨道族粗筛方案}
+\subtitle{降低SGP4轨道传播计算量}
+\author{复旦大学\ 智能信息处理实验室}
+\date{}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\end{frame}
+
+% ============================================================
+\section{问题定义}
+% ============================================================
+
+\begin{frame}{甲方需求}
+\begin{itemize}
+    \item 1000颗观测卫星搭载星敏感器，持续监视约10000颗低轨目标
+    \item 每次观测需判断对应编目库中哪个已知目标
+    \item 传统流程：SGP4传全库10000颗 $\to$ 逐一比对
+    \item \textbf{痛点}：全库SGP4传播+比对的计算量随目标数量线性增长
+    \item \textbf{需求}：用GNN在SGP4之前做粗筛，缩小传播范围
+\end{itemize}
+\end{frame}
+
+% ============================================================
+\section{方案设计}
+% ============================================================
+
+\begin{frame}{核心思路}
+\begin{block}{轨道族分组}
+将10000颗目标按轨道面相似性聚成300个族（每族约33颗）。\\
+同一族卫星轨道面接近，可视性也接近。
+\end{block}
+
+\begin{block}{GNN的任务}
+输入：观测者状态（位置、速度、轨道参数、时间，26维特征）\\
+输出：300个族的可见概率\\
+取Top-K个族，仅对这些族内卫星做SGP4
+\end{block}
+
+\begin{center}
+\textbf{10000颗 $\to$ 数百颗，计算量降低95\%}
+\end{center}
+\end{frame}
+
+\begin{frame}{GNN模型：观测者-族图网络}
+\begin{itemize}
+    \item \textbf{节点}：1个观测者节点 + 300个轨道族节点
+    \item \textbf{边}：观测者$\to$所有族（全连接），族$\leftrightarrow$族（仅连轨道最近的5个邻居）
+    \item \textbf{消息传递}：3轮，每轮观测者注入+邻居聚合
+    \item \textbf{输出}：每族一个可见概率分数
+\end{itemize}
+
+\begin{center}
+观测者 $\longrightarrow$ [所有族节点] $\longleftrightarrow$ [族节点之间稀疏连接]
+\end{center}
+\end{frame}
+
+% ============================================================
+\section{实验结果}
+% ============================================================
+
+\begin{frame}{数据仿真}
+\begin{itemize}
+    \item 公开TLE数据，1000颗LEO观测星 $\times$ 10000颗LEO目标星
+    \item 500时间步（10秒间隔），2星敏，5度视场
+    \item 生成882万条观测，每目标平均931次观测
+    \item 训练/测试：严格按时间步划分，无数据泄露
+\end{itemize}
+\end{frame}
+
+\begin{frame}{实验结果（300族，GNN实测，时间划分验证）}
+\begin{center}
+\begin{tabular}{ccc}
+\toprule
+K & 观测命中率 & SGP4节省 \\
+\midrule
+5  & 72.3\% & 97\% \\
+8  & 84.7\% & 95\% \\
+10 & 89.3\% & 94\% \\
+15 & 94.7\% & 92\% \\
+20 & 96.9\% & 89\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{frame}
+
+\begin{frame}{两种推荐策略}
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+\textbf{策略} & \textbf{筛后目标数} & \textbf{命中率} & \textbf{SGP4节省} \\
+\midrule
+A（平衡）& $\sim$460颗 & 84.7\% & 95\% \\
+B（召回优先）& $\sim$840颗 & 94.7\% & 92\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+    \item 漏筛触发全库SGP4兜底，最终匹配准确率接近100\%
+    \item 单次GNN推理$<$1ms，SGP4传数百颗$<$5ms
+\end{itemize}
+\end{frame}
+
+% ============================================================
+\section{后续提升方向}
+% ============================================================
+
+\begin{frame}{后续提升方向}
+\begin{enumerate}
+    \item \textbf{输入特征增强}：加入观测者前后时刻位置（轨迹上下文）。甲方持续监视场景下时序信息更丰富，可能突破平近点角信息缺失的瓶颈。
+
+    \item \textbf{GNN架构深化}：尝试GraphSAGE或GAT替代当前的手动稀疏图，利用更灵活的消息传递机制。引入残差连接和跳跃连接缓解深层GNN的过平滑。
+
+    \item \textbf{分层粗筛}：GNN之前加确定性过滤（LEO观测者看不到GEO），零成本省3-5\%传播。GNN之后加粗粒度位置估计（仅传播平近点角，极低成本），进一步缩小候选范围。
+
+    \item \textbf{多观测者协同}：利用1000颗观测星之间的观测重叠——多颗观测者同时看到同一目标时，信息可以交叉验证，提升匹配置信度。
+
+    \item \textbf{真实数据微调}：当前基于仿真数据训练。少量真实标注数据做迁移学习，快速适应真实噪声分布。
+
+    \item \textbf{时序GNN（甲方数据密度下）}：之前实验窗口太短无效。甲方每天数百万观测，时序窗口可覆盖完整轨道周期，ST-GNN的时序建模潜力可以重新评估。
+\end{enumerate}
+\end{frame}
+
+\begin{frame}
+\begin{center}
+\Huge 谢谢
+\end{center}
+\end{frame}
+
+\end{document}

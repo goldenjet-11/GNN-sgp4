@@ -1,0 +1,7 @@
+Model: GCN (hidden=128, layers=2)
+Node features: 15-dim (pos+vel+orbital elements)
+Edge features: 6-dim (Mahalanobis+vel+orbit dev)
+Accuracy:  0.9636
+Precision: 0.9793
+Recall:    0.9636
+F1-score:  0.9687

@@ -1,0 +1,4 @@
+\beamer@sectionintoc {1}{项目背景与问题}{2}{0}{1}
+\beamer@sectionintoc {2}{研究目标与总体思路}{3}{0}{2}
+\beamer@sectionintoc {3}{研究方法与技术途径}{4}{0}{3}
+\beamer@sectionintoc {4}{团队研究基础}{7}{0}{4}
